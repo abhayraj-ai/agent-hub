@@ -16,6 +16,8 @@ export const metadata: Metadata = {
 };
 
 const clerkAppearance = {
+  // Google and GitHub first, as full-width buttons; email stays available below.
+  options: { socialButtonsVariant: "blockButton" as const, socialButtonsPlacement: "top" as const },
   variables: { colorPrimary: "#15171c", fontFamily: "'Instrument Sans Variable', system-ui, sans-serif", borderRadius: "10px" },
 };
 

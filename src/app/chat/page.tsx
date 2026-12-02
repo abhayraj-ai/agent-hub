@@ -29,7 +29,7 @@ export default async function Chat({ searchParams }: { searchParams: Promise<{ q
           <h1>Sign in to chat with your agents</h1>
           <p className="muted">
             The orchestrator plans with a model, calls the agents you&apos;ve connected and asks before anything acts for you.
-            {ready ? ` New accounts start with ${billingSettings().signupCredits} free credits.` : ""}
+            {ready ? ` Sign in with Google or GitHub; new accounts start with ${billingSettings().signupCredits} free credits.` : ""}
           </p>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 18 }}>
             <Link className="btn" href={`/sign-in?next=${encodeURIComponent(next)}`}>

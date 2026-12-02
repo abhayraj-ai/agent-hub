@@ -85,6 +85,13 @@ signature on the raw body, then:
 2. **Clerk**: add the Clerk integration from the Vercel Marketplace (or create an
    application at clerk.com). Set `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY`.
    Put your own Clerk user id in `STUDIO_OWNER_USER_IDS`.
+   - **Google and GitHub sign-in**: Clerk dashboard → Configure → SSO connections → add
+     Google and GitHub, for sign-up and sign-in. Development instances work with Clerk's
+     shared credentials. For production, turn on "Use custom credentials" for each and paste a
+     client ID and secret from your own OAuth app: a Google Cloud OAuth client (Web
+     application) and a GitHub OAuth App, each with the Authorized redirect URI / Authorization
+     callback URL that Clerk shows on that screen. The sign-in and sign-up pages show these
+     buttons first, above email.
 3. **Encryption**: set `STUDIO_ENCRYPTION_KEY` to `openssl rand -base64 32`. Keep a copy
    somewhere safe; losing or changing it makes stored keys unreadable.
 4. **Stripe**: in the Stripe dashboard, add a webhook endpoint
