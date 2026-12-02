@@ -1,4 +1,4 @@
-# Agent Hub
+# Agent Hub and Agent Studio
 
 [![CI](https://github.com/abhayraj-ai/agent-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/abhayraj-ai/agent-hub/actions/workflows/ci.yml) [![License: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial-blue.svg)](LICENSE)
 
@@ -14,6 +14,15 @@ flowchart LR
     G -->|"trip_planner__*"| T["Trip Planner Agent<br/>ai-trip-planner-agent"]
     G -.->|"next PR"| N["Next capability"]
 ```
+
+## Agent Studio
+
+The hub's web app is **Agent Studio**, the place to see and use every connected agent:
+
+- **Capabilities:** every agent with a live status light and its tools; each agent's page shows its skill and a form, built from the tool's own input schema, to run any tool.
+- **Chat:** an orchestrator that picks capabilities, reads their skills and chains their tools for one request, showing each call. Tools that contact people or spend money stop and wait for the owner's approval in the conversation.
+- **Access:** anyone can browse; running tools and the chat need the owner, who signs in once with a hub token (the cookie holds a signed session, never the token).
+- **Cost:** the chat uses a low-cost model on Vercel AI Gateway with at most 8 steps and 1,500 output tokens a reply, 30 messages a chat and a daily request cap; the gateway team budget is the hard ceiling.
 
 ## Why
 
@@ -88,12 +97,18 @@ HUB_ENDPOINT_OVERRIDES=trip-planner=http://127.0.0.1:3001,web-research=http://12
 
 ## Deploy
 
-Deploy to Vercel (or any Node 20+ host) and set the variables in [`.env.example`](.env.example). The gateway refuses every request until `HUB_API_TOKENS` is set, and tools that need confirmation stay disabled until `HUB_CONFIRMATION_SECRET` is at least 32 characters.
+Deploy to Vercel and set one secret, `HUB_API_TOKENS` (see [`.env.example`](.env.example)). Everything else is keyless:
+
+- **Hub → capabilities:** the hub presents its Vercel OIDC token; each capability lists the hub's `team_id/project` in `CAPABILITY_TRUSTED_CALLERS` and verifies the token against Vercel's public keys.
+- **Chat model:** Vercel AI Gateway authenticates with the same OIDC token.
+- **Confirmation tokens:** signed with a key derived from the hub token unless `HUB_CONFIRMATION_SECRET` is set.
+
+Until `HUB_API_TOKENS` is set, the studio can be browsed but `/api/mcp`, running tools and the chat are refused.
 
 ## Roadmap
 
 - [x] **Phase 1, foundation:** manifest schema, capability template, registry and gateway; Web Research and Trip Planner connected.
-- [ ] **Phase 2, orchestrator:** chat UI that picks capabilities from manifests and runs multi-step tasks ("research a city, then plan the trip").
+- [x] **Phase 2, orchestrator:** Agent Studio with a capability console and a chat orchestrator that chains tools across capabilities.
 - [ ] **Phase 3, hard cases:** the Calling Agent (async jobs and confirmation) and the RAG support agent.
 - [ ] **Phase 4, scale-out:** the remaining agent repos on the template, scheduled evals and a capabilities dashboard.
 

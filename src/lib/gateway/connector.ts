@@ -19,7 +19,7 @@ export interface CapabilityConnector {
   readResource(capability: CapabilityManifest, uri: string, signal: AbortSignal): Promise<string>;
 }
 
-type TransportFactory = (capability: CapabilityManifest) => Transport;
+type TransportFactory = (capability: CapabilityManifest) => Transport | Promise<Transport>;
 
 const CLIENT_INFO = { name: "agent-hub-gateway", version: "0.1.0" };
 
@@ -30,7 +30,7 @@ const CLIENT_INFO = { name: "agent-hub-gateway", version: "0.1.0" };
 export function createConnector(makeTransport: TransportFactory): CapabilityConnector {
   async function withClient<T>(capability: CapabilityManifest, fn: (client: Client) => Promise<T>): Promise<T> {
     const client = new Client(CLIENT_INFO);
-    await client.connect(makeTransport(capability));
+    await client.connect(await makeTransport(capability));
     try {
       return await fn(client);
     } finally {
@@ -71,10 +71,15 @@ export function createConnector(makeTransport: TransportFactory): CapabilityConn
   };
 }
 
-/** Production connector: Streamable HTTP with the capability's bearer token. */
-export function createHttpConnector(getToken: (capability: CapabilityManifest) => string | undefined): CapabilityConnector {
-  return createConnector((capability) => {
-    const token = getToken(capability);
+/**
+ * Production connector: Streamable HTTP with a bearer token for the
+ * capability, either a configured shared token or the hub's Vercel OIDC token.
+ */
+export function createHttpConnector(
+  getToken: (capability: CapabilityManifest) => string | undefined | Promise<string | undefined>,
+): CapabilityConnector {
+  return createConnector(async (capability) => {
+    const token = await getToken(capability);
     if (!token) throw new Error(`no token configured for capability ${capability.id}`);
     const url = new URL(capability.mcp.path, capability.endpoints.production);
     return new StreamableHTTPClientTransport(url, {

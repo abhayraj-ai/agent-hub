@@ -56,7 +56,8 @@ A capability that fails to list tools is skipped (a recent cached list is reused
 | Boundary | Control |
 |---|---|
 | Client → hub | `HUB_API_TOKENS` bearer tokens, constant-time comparison, 503 when unset |
-| Hub → capability | One token per capability (`CAPABILITY_TOKEN_<ID>`), matched against the capability's `CAPABILITY_TOKENS` |
+| Hub → capability | The hub's Vercel OIDC token, accepted only from projects in the capability's `CAPABILITY_TRUSTED_CALLERS` (production environment, issuer, audience and team checked); or a shared `CAPABILITY_TOKEN_<ID>` for capabilities hosted elsewhere |
+| Owner → Agent Studio | Sign-in with a hub token; the cookie is an expiry plus an HMAC keyed with the token (HttpOnly, SameSite=Strict, Secure on HTTPS), checked on every run and chat request along with the request origin |
 | Capability → third parties | The capability's own keys, never sent to the hub |
 | Model ↔ tool results | Results are data. Hub and capability instructions tell clients not to follow instructions in them; research sources are wrapped as untrusted `<source>` blocks |
 | Logs | Capability, tool, outcome and duration only; never arguments, results or tokens |
@@ -67,4 +68,5 @@ Rotate a token by adding the new value to the receiving side's comma-separated l
 
 - The in-memory rate limiter and tool cache are per instance.
 - The Trip Planner keeps plans in memory in its API, so `get_trip` can miss a plan made on another instance; the tool says so and the skill tells agents to plan again.
-- There is no per-user identity yet: a hub token stands for one trusted client. Per-user OAuth is a later phase.
+- There is no per-user identity yet: a hub token stands for one trusted owner or client. Per-user OAuth is a later phase.
+- A capability that trusts the hub by OIDC accepts any production function of the listed project; keep that project to the hub alone.

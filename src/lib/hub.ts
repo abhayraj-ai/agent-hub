@@ -1,4 +1,6 @@
 import "server-only";
+import { createHmac } from "node:crypto";
+import { getVercelOidcToken } from "@vercel/oidc";
 import { capabilityTokenEnv, type CapabilityManifest } from "./manifest";
 import { createHttpConnector } from "./gateway/connector";
 import { Gateway } from "./gateway/gateway";
@@ -43,12 +45,38 @@ export function applyEndpointOverrides(capabilities: CapabilityManifest[], value
   });
 }
 
+/**
+ * The token the hub presents to a capability: a configured shared token if
+ * there is one, otherwise (on Vercel) the hub's own OIDC token, which
+ * capabilities trust through CAPABILITY_TRUSTED_CALLERS without a shared secret.
+ */
+export async function capabilityToken(capability: CapabilityManifest): Promise<string | undefined> {
+  const shared = process.env[capabilityTokenEnv(capability.id)]?.trim();
+  if (shared) return shared;
+  if (!process.env.VERCEL) return undefined;
+  try {
+    return await getVercelOidcToken();
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Key for confirmation tokens: HUB_CONFIRMATION_SECRET if set (32+ characters),
+ * otherwise derived from the first hub API token so no extra secret is needed.
+ */
+export function confirmationSecret(env: Record<string, string | undefined> = process.env): string | undefined {
+  const explicit = env.HUB_CONFIRMATION_SECRET?.trim();
+  if (explicit && explicit.length >= 32) return explicit;
+  const [first] = parseTokenList(env.HUB_API_TOKENS);
+  return first ? createHmac("sha256", first).update("agent-hub/confirmation/v1").digest("base64url") : undefined;
+}
+
 function createHubGateway(): Gateway {
-  const confirmationSecret = process.env.HUB_CONFIRMATION_SECRET;
   return new Gateway({
     capabilities: applyEndpointOverrides(registry, process.env.HUB_ENDPOINT_OVERRIDES),
-    connector: createHttpConnector((capability) => process.env[capabilityTokenEnv(capability.id)]?.trim() || undefined),
-    confirmationSecret: confirmationSecret && confirmationSecret.length >= 32 ? confirmationSecret : undefined,
+    connector: createHttpConnector(capabilityToken),
+    confirmationSecret: confirmationSecret(),
     disabled: new Set(parseTokenList(process.env.HUB_DISABLED_CAPABILITIES)),
     rateLimiter,
   });
