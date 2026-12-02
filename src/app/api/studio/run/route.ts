@@ -1,11 +1,9 @@
 import { hubGateway } from "@/lib/hub";
 import { signedInUserId } from "@/lib/platform/auth";
 import { ownerUserIds, platformReady } from "@/lib/platform/config";
+import { PLATFORM_RUNS_PER_DAY } from "@/lib/platform/limits";
 import { takeQuota } from "@/lib/platform/store";
 import { isOwnerRequest, isSameOrigin } from "@/lib/studio/session";
-
-/** Daily runs of the hub's own agents for signed-in users (they run on the hub owner's keys). */
-export const PLATFORM_RUNS_PER_DAY = 15;
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

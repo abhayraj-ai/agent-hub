@@ -61,3 +61,20 @@ AI Gateway budget.
    somewhere safe; losing or changing it makes stored keys unreadable.
 4. **LangSmith** (optional): set `LANGSMITH_API_KEY` and `LANGSMITH_PROJECT`.
 5. Redeploy. Until all of 1–3 are set, accounts stay off and the hub works as before.
+
+## The orchestrator
+
+Chat runs a LangGraph agent (`createAgent` from `langchain`) built per request with:
+
+- the user's model: their own key (Anthropic, OpenAI, Gemini or DeepSeek, first one found), or the
+  free-trial model on Vercel AI Gateway;
+- tools from the built-in agents, the user's MCP servers and subagents, and a `skills__read` tool;
+- `humanInTheLoopMiddleware` on every tool that is not read-only, so a run pauses until the user
+  approves or declines in the chat; plus model-call and tool-call limits per run.
+
+Paused runs are stored by a LangGraph checkpointer: Postgres when `SUPABASE_DB_URL` (the Supabase
+connection string, pooler on port 6543) is set, in memory otherwise. Each chat is its own thread,
+`<user id>:<chat id>`.
+
+Traces go to LangSmith when `LANGSMITH_TRACING=true` and `LANGSMITH_API_KEY` are set on the
+deployment. A user who adds their own LangSmith key also gets their runs in their own project.

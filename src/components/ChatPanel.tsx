@@ -95,12 +95,25 @@ function Step({
   );
 }
 
-export function ChatPanel({ agents, initialPrompt }: { agents: AgentRef[]; initialPrompt?: string }) {
+export function ChatPanel({
+  agents,
+  initialPrompt,
+  modelNote,
+  needsKey = false,
+}: {
+  agents: AgentRef[];
+  initialPrompt?: string;
+  modelNote?: string;
+  needsKey?: boolean;
+}) {
   const [input, setInput] = useState("");
   const [inputError, setInputError] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const sentInitial = useRef(false);
-  const { messages, sendMessage, status, stop, error, addToolApprovalResponse, setMessages } = useChat({
+  // Each chat is its own LangGraph thread; a new chat gets a new id.
+  const [chatId, setChatId] = useState(() => crypto.randomUUID());
+  const { messages, sendMessage, status, stop, error, addToolApprovalResponse } = useChat({
+    id: chatId,
     transport: new DefaultChatTransport({ api: "/api/studio/chat" }),
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
   });
@@ -139,11 +152,18 @@ export function ChatPanel({ agents, initialPrompt }: { agents: AgentRef[]; initi
       <div className="chat-main">
         <div className="chat-top">
           <h1 style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title || "New chat"}</h1>
-          {messages.length > 0 && !busy && (
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setMessages([])}>
-              New chat
-            </button>
-          )}
+          <span style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
+            {modelNote && (
+              <a href="/settings" className="tag" style={{ textDecoration: "none" }} title="Manage model keys">
+                {modelNote}
+              </a>
+            )}
+            {messages.length > 0 && !busy && (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setChatId(crypto.randomUUID())}>
+                New chat
+              </button>
+            )}
+          </span>
         </div>
 
         <div className="chat-scroll" aria-live="polite">
@@ -199,7 +219,21 @@ export function ChatPanel({ agents, initialPrompt }: { agents: AgentRef[]; initi
               )}
               {error && (
                 <p className="error-text" role="alert" style={{ paddingLeft: 38 }}>
-                  {error.message.includes("{") ? "The chat request failed. Send it again, or start a new chat." : error.message}
+                  {error.message.includes("{")
+                    ? (() => {
+                        try {
+                          return (JSON.parse(error.message) as { error?: string }).error ?? "The chat request failed. Send it again, or start a new chat.";
+                        } catch {
+                          return "The chat request failed. Send it again, or start a new chat.";
+                        }
+                      })()
+                    : error.message}
+                  {needsKey && (
+                    <>
+                      {" "}
+                      <a href="/settings">Add a model key</a>
+                    </>
+                  )}
                 </p>
               )}
               <div ref={endRef} />
