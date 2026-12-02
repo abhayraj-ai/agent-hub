@@ -124,7 +124,7 @@ export function SchemaForm({
         const errorId = `${id}-error`;
         const describedBy = [property.description ? hintId : "", errors[name] ? errorId : ""].filter(Boolean).join(" ") || undefined;
         const value = values[name];
-        const title = `${label(name)}${required.has(name) && property.default === undefined ? "" : " (optional)"}`;
+        const optional = !(required.has(name) && property.default === undefined);
 
         if (type === "boolean") {
           return (
@@ -133,7 +133,7 @@ export function SchemaForm({
                 <input id={id} type="checkbox" checked={Boolean(value)} disabled={disabled} onChange={(e) => onChange(name, e.target.checked)} />
                 {label(name)}
               </label>
-              {property.description && <small id={hintId}>{property.description}</small>}
+              {property.description && <small className="hint" id={hintId}>{property.description}</small>}
             </div>
           );
         }
@@ -178,11 +178,14 @@ export function SchemaForm({
 
         return (
           <div className="field" key={name}>
-            <label htmlFor={id}>{title}</label>
+            <label htmlFor={id}>
+              {label(name)}
+              {optional && <span className="optional"> (optional)</span>}
+            </label>
             {control}
-            {property.description && <small id={hintId}>{property.description}</small>}
+            {property.description && <small className="hint" id={hintId}>{property.description}</small>}
             {errors[name] && (
-              <p className="error" id={errorId}>
+              <p className="error-text" id={errorId}>
                 {errors[name]}
               </p>
             )}

@@ -7,15 +7,17 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
   const { next } = await searchParams;
   const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
   return (
-    <div style={{ maxWidth: 460 }}>
-      <div className="intro">
-        <h1>Sign in to run agents</h1>
-        <p className="muted">
-          Anyone can browse the agents. Running tools and using the chat are for the owner of this hub, who signs in with
-          a hub token.
+    <div className="page page-narrow">
+      <div className="auth">
+        <span className="brand-mark" aria-hidden="true">
+          <span />
+        </span>
+        <h1>Sign in to Agent Studio</h1>
+        <p className="muted" style={{ marginTop: 0, marginBottom: 22 }}>
+          Anyone can browse agents. Running tools and chatting are for the owner of this hub.
         </p>
+        <SignInForm next={safeNext} />
       </div>
-      <SignInForm next={safeNext} />
     </div>
   );
 }

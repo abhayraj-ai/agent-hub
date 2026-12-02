@@ -17,7 +17,12 @@ interface Pending {
 }
 
 function resultText(result: ToolResult): string {
-  return result.content.map((block) => (block.type === "text" ? (block.text ?? "") : `[${block.type}]`)).join("\n");
+  const text = result.content.map((block) => (block.type === "text" ? (block.text ?? "") : `[${block.type}]`)).join("\n");
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    return text;
+  }
 }
 
 export function ToolRunner({
@@ -25,11 +30,13 @@ export function ToolRunner({
   schema,
   owner,
   slowHint,
+  returnTo,
 }: {
   tool: string;
   schema: ObjectSchema | null;
   owner: boolean;
   slowHint: boolean;
+  returnTo: string;
 }) {
   const [values, setValues] = useState<FormValues>(() => (schema ? initialValues(schema) : {}));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -39,7 +46,13 @@ export function ToolRunner({
   const [pending, setPending] = useState<Pending | null>(null);
 
   if (!schema) {
-    return <p className="muted">This agent is offline, so its inputs can&apos;t be loaded. Check back when its light is green.</p>;
+    return (
+      <div className="panel-body">
+        <p className="muted" style={{ margin: 0 }}>
+          This agent is offline, so its inputs can&apos;t be loaded. They appear here once it reports online.
+        </p>
+      </div>
+    );
   }
 
   async function call(args: Record<string, unknown>) {
@@ -65,7 +78,7 @@ export function ToolRunner({
       setPending(null);
       setResult({ result: body.result, ms: body.ms ?? 0 });
     } catch {
-      setFailure("The studio could not be reached. Check your connection and run again.");
+      setFailure("Agent Studio could not be reached. Check your connection and run again.");
     } finally {
       setRunning(false);
     }
@@ -85,43 +98,49 @@ export function ToolRunner({
 
   return (
     <form onSubmit={submit} noValidate>
-      <SchemaForm
-        idPrefix={tool}
-        schema={schema}
-        values={values}
-        errors={errors}
-        disabled={running}
-        onChange={(name, value) => {
-          setValues((current) => ({ ...current, [name]: value }));
-          setErrors((current) => {
-            const { [name]: _removed, ...rest } = current;
-            void _removed;
-            return rest;
-          });
-        }}
-      />
-      {owner ? (
-        <button type="submit" className="button" disabled={running}>
-          {running ? "Running…" : "Run tool"}
-        </button>
-      ) : (
-        <p className="muted" style={{ marginBottom: 0 }}>
-          <Link href="/sign-in">Sign in</Link> to run this tool.
-        </p>
-      )}
-      {running && slowHint && <p className="muted" style={{ marginTop: 10 }}>This tool can take up to a minute.</p>}
+      <div className="panel-body">
+        <SchemaForm
+          idPrefix={tool}
+          schema={schema}
+          values={values}
+          errors={errors}
+          disabled={running}
+          onChange={(name, value) => {
+            setValues((current) => ({ ...current, [name]: value }));
+            setErrors((current) => {
+              const { [name]: _removed, ...rest } = current;
+              void _removed;
+              return rest;
+            });
+          }}
+        />
+      </div>
+      <div className="panel-foot">
+        {owner ? (
+          <button type="submit" className="btn" disabled={running}>
+            {running ? "Running…" : "Run"}
+          </button>
+        ) : (
+          <Link className="btn" href={`/sign-in?next=${encodeURIComponent(returnTo)}`}>
+            Sign in to run
+          </Link>
+        )}
+        <span className="subtle" style={{ fontSize: 13 }}>
+          {running && slowHint ? "This tool can take up to a minute." : owner ? "Runs against the live agent." : "Browsing is open; running is for the owner."}
+        </span>
+      </div>
 
       {pending && (
         <div className="approval" role="alert">
           <p>
-            <strong>This tool needs your approval.</strong> It will run with the inputs above. The approval expires at{" "}
+            <strong>Approve this run?</strong> It acts on your behalf with the inputs above. The approval expires at{" "}
             {new Date(pending.expiresAt).toLocaleTimeString()}.
           </p>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <button type="button" className="button" disabled={running} onClick={() => call({ ...pending.args, confirmation_token: pending.token })}>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button type="button" className="btn btn-sm" disabled={running} onClick={() => call({ ...pending.args, confirmation_token: pending.token })}>
               Approve and run
             </button>
-            <button type="button" className="button quiet" onClick={() => setPending(null)}>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPending(null)}>
               Cancel
             </button>
           </div>
@@ -129,7 +148,7 @@ export function ToolRunner({
       )}
 
       {failure && (
-        <p className="error" role="alert">
+        <p className="error-text" role="alert" style={{ padding: "0 20px 16px" }}>
           {failure}
         </p>
       )}
@@ -137,10 +156,10 @@ export function ToolRunner({
       {result && (
         <div className={`result${result.result.isError ? " is-error" : ""}`} aria-live="polite">
           <div className="result-head">
-            <span>{result.result.isError ? "The tool reported a problem" : "Result"}</span>
-            <span>{(result.ms / 1000).toFixed(1)} s</span>
+            <span className={`status ${result.result.isError ? "off" : "on"}`}>{result.result.isError ? "The tool reported a problem" : "Completed"}</span>
+            <span className="subtle mono">{(result.ms / 1000).toFixed(1)} s</span>
           </div>
-          <pre className="block">{resultText(result.result)}</pre>
+          <pre>{resultText(result.result)}</pre>
         </div>
       )}
     </form>
