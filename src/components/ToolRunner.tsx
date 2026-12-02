@@ -31,12 +31,15 @@ export function ToolRunner({
   owner,
   slowHint,
   returnTo,
+  runUrl,
 }: {
   tool: string;
   schema: ObjectSchema | null;
   owner: boolean;
   slowHint: boolean;
   returnTo: string;
+  /** Runs a user's own agent instead of a hub capability; it confirms with `confirmed: true`. */
+  runUrl?: string;
 }) {
   const [values, setValues] = useState<FormValues>(() => (schema ? initialValues(schema) : {}));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -60,23 +63,37 @@ export function ToolRunner({
     setFailure(null);
     setResult(null);
     try {
-      const response = await fetch("/api/studio/run", {
+      const confirmed = Boolean(args.confirmation_token);
+      const { confirmation_token: _token, ...plain } = args;
+      void _token;
+      const response = await fetch(runUrl ?? "/api/studio/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tool, arguments: args }),
+        body: JSON.stringify(runUrl ? { tool, arguments: plain, confirmed } : { tool, arguments: args }),
       });
-      const body = (await response.json()) as { result?: ToolResult; ms?: number; error?: string };
+      const body = (await response.json()) as {
+        result?: ToolResult | { isError: boolean; text: string };
+        ms?: number;
+        error?: string;
+        confirmationRequired?: boolean;
+      };
+      if (runUrl && body.confirmationRequired) {
+        setPending({ token: "user-confirm", args: plain, expiresAt: Date.now() + 10 * 60_000 });
+        return;
+      }
       if (!response.ok || !body.result) {
         setFailure(body.error ?? `The run failed (${response.status}).`);
         return;
       }
-      const structured = body.result.structuredContent as { status?: string; confirmationToken?: string; expiresAt?: number } | undefined;
+      const normalized: ToolResult =
+        "text" in body.result ? { isError: body.result.isError, content: [{ type: "text", text: body.result.text }] } : body.result;
+      const structured = normalized.structuredContent as { status?: string; confirmationToken?: string; expiresAt?: number } | undefined;
       if (structured?.status === "confirmation_required" && structured.confirmationToken) {
         setPending({ token: structured.confirmationToken, args, expiresAt: structured.expiresAt ?? Date.now() });
         return;
       }
       setPending(null);
-      setResult({ result: body.result, ms: body.ms ?? 0 });
+      setResult({ result: normalized, ms: body.ms ?? 0 });
     } catch {
       setFailure("Agent Studio could not be reached. Check your connection and run again.");
     } finally {
