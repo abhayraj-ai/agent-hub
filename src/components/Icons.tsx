@@ -10,3 +10,9 @@ export const MenuIcon = () => (<svg {...base} width={18} height={18}><path d="M4
 export const ArrowUpIcon = () => (<svg {...base}><path d="M12 19V5M6 11l6-6 6 6" /></svg>);
 export const CheckIcon = () => (<svg {...base} width={14} height={14}><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>);
 export const CopyIcon = () => (<svg {...base} width={14} height={14}><rect x="8.5" y="8.5" width="11" height="11" rx="2" /><path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5" /></svg>);
+export const PlusIcon = () => (<svg {...base}><path d="M12 5v14M5 12h14" /></svg>);
+export const KeyIcon = () => (<svg {...base}><circle cx="8" cy="15" r="4" /><path d="m11 12 9-9M17 6l2 2M15 8l2 2" /></svg>);
+export const ServerIcon = () => (<svg {...base}><rect x="4" y="4" width="16" height="6.5" rx="1.5" /><rect x="4" y="13.5" width="16" height="6.5" rx="1.5" /><path d="M8 7.25h.01M8 16.75h.01" /></svg>);
+export const BotIcon = () => (<svg {...base}><rect x="5" y="8" width="14" height="11" rx="3" /><path d="M12 4v4M9.5 13h.01M14.5 13h.01M9.5 16h5" /></svg>);
+export const FileIcon = () => (<svg {...base}><path d="M14 3.5H7a1.5 1.5 0 0 0-1.5 1.5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8z" /><path d="M14 3.5V8h4.5M9 12.5h6M9 15.5h4" /></svg>);
+export const PackageIcon = () => (<svg {...base}><path d="m12 3.5 8 4.25v8.5L12 20.5l-8-4.25v-8.5z" /><path d="m4 7.75 8 4.25 8-4.25M12 12v8.5" /></svg>);

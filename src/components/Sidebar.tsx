@@ -4,7 +4,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AgentAvatar } from "./AgentAvatar";
-import { AgentsIcon, BookIcon, ChatIcon, GitHubIcon, HomeIcon, MenuIcon, PlugIcon } from "./Icons";
+import { SignOutButton, UserButton } from "@clerk/nextjs";
+import { AgentsIcon, BookIcon, ChatIcon, GitHubIcon, HomeIcon, KeyIcon, MenuIcon, PlugIcon, PlusIcon } from "./Icons";
 
 export interface FleetSummary {
   agents: Array<{ id: string; name: string; online: boolean }>;
@@ -13,8 +14,10 @@ export interface FleetSummary {
 
 const NAV = [
   { href: "/", label: "Home", icon: HomeIcon, match: (p: string) => p === "/" },
-  { href: "/agents", label: "Agents", icon: AgentsIcon, match: (p: string) => p.startsWith("/agents") || p.startsWith("/capabilities") },
+  { href: "/agents", label: "Agents", icon: AgentsIcon, match: (p: string) => (p.startsWith("/agents") && p !== "/agents/new") || p.startsWith("/capabilities") },
+  { href: "/agents/new", label: "Add agent", icon: PlusIcon, match: (p: string) => p === "/agents/new" },
   { href: "/chat", label: "Chat", icon: ChatIcon, match: (p: string) => p.startsWith("/chat") },
+  { href: "/settings", label: "API keys", icon: KeyIcon, match: (p: string) => p.startsWith("/settings") },
   { href: "/connect", label: "Connect", icon: PlugIcon, match: (p: string) => p.startsWith("/connect") },
 ];
 
@@ -31,7 +34,12 @@ function Brand() {
   );
 }
 
-export function Sidebar({ owner, fleet }: { owner: boolean; fleet: FleetSummary }) {
+export interface AccountSummary {
+  clerk: boolean;
+  user: { name: string; email: string | null } | null;
+}
+
+export function Sidebar({ owner, fleet, account }: { owner: boolean; fleet: FleetSummary; account: AccountSummary }) {
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -79,9 +87,9 @@ export function Sidebar({ owner, fleet }: { owner: boolean; fleet: FleetSummary 
           <p className="nav-label">Resources</p>
           <ul className="nav">
             <li>
-              <a href="https://github.com/abhayraj-ai/agent-hub/blob/main/docs/adding-a-capability.md">
+              <a href="https://github.com/abhayraj-ai/agent-hub/blob/main/docs/onboarding-agents.md">
                 <BookIcon />
-                Add an agent
+                Docs
               </a>
             </li>
             <li>
@@ -105,7 +113,22 @@ export function Sidebar({ owner, fleet }: { owner: boolean; fleet: FleetSummary 
             </span>
           </Link>
           <div className="account">
-            {owner ? (
+            {account.user ? (
+              <>
+                <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                  <UserButton />
+                  <span style={{ minWidth: 0 }}>
+                    <span style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{account.user.name}</span>
+                    {owner && <span className="subtle" style={{ fontSize: 12 }}>Owner</span>}
+                  </span>
+                </span>
+                <SignOutButton>
+                  <button type="button" className="linkish">
+                    Sign out
+                  </button>
+                </SignOutButton>
+              </>
+            ) : owner ? (
               <>
                 <span className="muted">Signed in as owner</span>
                 <button type="button" className="linkish" onClick={signOut}>
