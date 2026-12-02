@@ -78,6 +78,9 @@ signature on the raw body, then:
 
 ## Setting up a deployment
 
+The live deployment uses the Clerk app **agent-studio** (Vercel Marketplace, Hobby plan, development instance) with Google and GitHub sign-in on shared credentials. Moving to a Clerk production instance needs a custom domain.
+
+
 1. **Supabase**: create a project (free tier is fine) and run
    `supabase/migrations/0001_studio_platform.sql` in the SQL editor. RLS is on with no
    policies, so only the server's secret key can touch these tables.
