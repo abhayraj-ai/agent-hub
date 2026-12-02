@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.0] - 2026-12-01
+
+### Added
+- Agent Studio: capability switchboard, per-capability pages with skills and schema-driven tool runners, approvals, and a chat orchestrator on Vercel AI Gateway with step, token, message and daily limits.
+- Owner sign-in with a hub token; signed HttpOnly session cookie and same-origin checks.
+- Keyless hub-to-capability auth with the hub's Vercel OIDC token.
+
+### Changed
+- `HUB_CONFIRMATION_SECRET` is optional; a key is derived from the hub token.
+
 ## [0.1.0] - 2026-12-01
 
 ### Added

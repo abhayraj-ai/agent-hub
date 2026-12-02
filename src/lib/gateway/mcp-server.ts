@@ -2,7 +2,7 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { Gateway } from "./gateway";
 
-export const HUB_SERVER_INFO = { name: "agent-hub", version: "0.1.0" };
+export const HUB_SERVER_INFO = { name: "agent-hub", version: "0.2.0" };
 
 const INSTRUCTIONS =
   "This hub connects several independent agent capabilities. Start with hub__list_capabilities, " +
