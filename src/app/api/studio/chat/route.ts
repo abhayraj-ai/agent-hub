@@ -111,7 +111,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const stream = await agent.stream(input as never, {
     configurable: { ...config.configurable, user_kind: owner ? "owner" : "user", model: model.id },
-    streamMode: ["values", "messages"],
+    streamMode: ["values", "messages", "custom"],
     recursionLimit: 40,
     signal: request.signal,
   });

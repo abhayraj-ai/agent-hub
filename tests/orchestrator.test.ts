@@ -74,7 +74,7 @@ async function collect(stream: ReadableStream) {
 describe("LangGraph orchestrator", () => {
   it("gates side-effect tools behind approval and resumes after the user approves", async () => {
     const toolbox = await buildToolbox({ userAgents: [agent, skill] });
-    expect(toolbox.tools.map((entry) => entry.name).sort()).toEqual(["skills__read", "u_support_desk__open_ticket", "u_support_desk__search_tickets"]);
+    expect(toolbox.tools.map((entry) => entry.name).sort()).toEqual(["skills__read", "u_support_desk__open_ticket", "u_support_desk__search_tickets", "ui__render"]);
     expect(Object.keys(toolbox.interruptOn)).toEqual(["u_support_desk__open_ticket"]);
     expect(toolbox.prompt).toContain("triage");
 
@@ -96,17 +96,20 @@ describe("LangGraph orchestrator", () => {
     const config = { configurable: { thread_id: "user_1:chat-a" } };
 
     const first = await collect(
-      (await orchestrator.stream({ messages: [{ role: "user", content: "open a ticket" }] } as never, { ...config, streamMode: ["values", "messages"] })) as never,
+      (await orchestrator.stream({ messages: [{ role: "user", content: "open a ticket" }] } as never, { ...config, streamMode: ["values", "messages", "custom"] })) as never,
     );
     expect(first.some((chunk) => chunk.type === "tool-approval-request")).toBe(true);
     expect(first.find((chunk) => chunk.type === "tool-input-available")).toMatchObject({ dynamic: true, toolName: "u_support_desk__open_ticket" });
     expect(callUserTool).not.toHaveBeenCalled();
+    // Each model call streams its usage to the UI as a data part.
+    expect(first.find((chunk) => chunk.type === "data-usage")).toMatchObject({ data: { model: "anthropic/claude-haiku-5.5", credits: 1 } });
 
     const second = await collect(
-      (await orchestrator.stream(new Command({ resume: { decisions: [{ type: "approve" }] } }) as never, { ...config, streamMode: ["values", "messages"] })) as never,
+      (await orchestrator.stream(new Command({ resume: { decisions: [{ type: "approve" }] } }) as never, { ...config, streamMode: ["values", "messages", "custom"] })) as never,
     );
     expect(callUserTool).toHaveBeenCalledWith(expect.objectContaining({ slug: "support-desk" }), "open_ticket", { title: "Printer on fire" });
     expect(second.some((chunk) => chunk.type === "tool-output-available")).toBe(true);
+    expect(second.find((chunk) => chunk.type === "data-tool-meta")).toMatchObject({ id: "tool-meta-call_1", data: { toolCallId: "call_1" } });
     // Both model calls were metered, once each.
     expect(charges).toHaveLength(2);
     expect(new Set(charges.map((charge) => charge.ref)).size).toBe(2);
@@ -122,5 +125,17 @@ describe("LangGraph orchestrator", () => {
     expect(generate).not.toHaveBeenCalled();
     expect(meter.chargeModel).not.toHaveBeenCalled();
     expect(String(result.messages.at(-1)?.content)).toBe(OUT_OF_CREDITS);
+  });
+});
+
+describe("ui__render", () => {
+  it("validates A2UI surfaces and tells the model what to fix", async () => {
+    const toolbox = await buildToolbox({ userAgents: [] });
+    const render = toolbox.tools.find((entry) => entry.name === "ui__render")!;
+    expect(String(await render.invoke({ surfaceId: "s1", components: [{ id: "root", component: "Text", text: "Hi" }] }))).toMatch(/^Shown/);
+    expect(String(await render.invoke({ surfaceId: "s1", components: [{ id: "a", component: "Text", text: "Hi" }] }))).toMatch(/root/);
+    expect(String(await render.invoke({ surfaceId: "s1", components: [{ id: "root", component: "Button", child: "x" }] }))).toMatch(/^Error/);
+    await expect(render.invoke({ surfaceId: "s1", components: [{ id: "root", component: "Script" }] })).rejects.toThrow();
+    expect(toolbox.interruptOn.ui__render).toBeUndefined();
   });
 });
