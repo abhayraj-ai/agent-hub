@@ -1,0 +1,74 @@
+{
+  "$id": "https://raw.githubusercontent.com/abhayraj-ai/agent-hub/main/schema/evals.schema.json",
+  "title": "Agent hub capability eval cases",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "cases": {
+      "minItems": 1,
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "tool": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,29}$"
+          },
+          "arguments": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          },
+          "expect": {
+            "type": "object",
+            "properties": {
+              "isError": {
+                "default": false,
+                "type": "boolean"
+              },
+              "textIncludes": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "maxMs": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "additionalProperties": false
+          },
+          "live": {
+            "default": true,
+            "description": "false: skip when checking a deployed endpoint (for example, paid calls).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "tool",
+          "arguments",
+          "expect"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "cases"
+  ],
+  "additionalProperties": false
+}

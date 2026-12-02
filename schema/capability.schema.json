@@ -1,0 +1,249 @@
+{
+  "$id": "https://raw.githubusercontent.com/abhayraj-ai/agent-hub/main/schema/capability.schema.json",
+  "title": "Agent hub capability manifest",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "number",
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z](?:[a-z0-9]|-(?=[a-z0-9])){1,30}[a-z0-9]$",
+      "description": "Stable id. Becomes the tool namespace in the hub, so never rename it."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 60
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 20,
+      "maxLength": 500
+    },
+    "repository": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]+\\/[A-Za-z0-9._-]+$"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "experimental",
+        "stable",
+        "deprecated"
+      ]
+    },
+    "mcp": {
+      "type": "object",
+      "properties": {
+        "transport": {
+          "type": "string",
+          "const": "streamable-http"
+        },
+        "path": {
+          "default": "/api/mcp",
+          "type": "string",
+          "pattern": "^\\/[A-Za-z0-9/_-]*$"
+        }
+      },
+      "required": [
+        "transport"
+      ],
+      "additionalProperties": false
+    },
+    "endpoints": {
+      "type": "object",
+      "properties": {
+        "production": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://"
+        },
+        "preview": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://"
+        }
+      },
+      "required": [
+        "production"
+      ],
+      "additionalProperties": false
+    },
+    "health": {
+      "default": {
+        "path": "/api/health"
+      },
+      "type": "object",
+      "properties": {
+        "path": {
+          "default": "/api/health",
+          "type": "string",
+          "pattern": "^\\/[A-Za-z0-9/_-]*$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "auth": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "bearer"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "description": "The hub sends Authorization: Bearer <token>; the capability checks it against CAPABILITY_TOKENS."
+    },
+    "tools": {
+      "minItems": 1,
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,29}$"
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 300,
+            "description": "One sentence the orchestrator uses to choose this tool."
+          },
+          "sideEffects": {
+            "type": "string",
+            "enum": [
+              "none",
+              "reads_external",
+              "writes_data",
+              "contacts_people",
+              "spends_money"
+            ],
+            "description": "none: pure computation. reads_external: reads from the web or a third-party API. writes_data: creates or changes stored records. contacts_people: sends a message, email or call. spends_money: makes a purchase or a paid booking."
+          },
+          "requiresConfirmation": {
+            "default": false,
+            "description": "When true, the gateway asks the user before forwarding the call.",
+            "type": "boolean"
+          },
+          "mode": {
+            "default": "sync",
+            "description": "async_job tools return a job id at once; the capability exposes a status tool for the result.",
+            "type": "string",
+            "enum": [
+              "sync",
+              "async_job"
+            ]
+          },
+          "timeoutMs": {
+            "default": 30000,
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 60000
+          }
+        },
+        "required": [
+          "name",
+          "summary",
+          "sideEffects"
+        ],
+        "additionalProperties": false,
+        "if": {
+          "properties": {
+            "sideEffects": {
+              "enum": [
+                "contacts_people",
+                "spends_money"
+              ]
+            }
+          },
+          "required": [
+            "sideEffects"
+          ]
+        },
+        "then": {
+          "properties": {
+            "requiresConfirmation": {
+              "const": true
+            }
+          },
+          "required": [
+            "requiresConfirmation"
+          ]
+        }
+      },
+      "uniqueItems": true
+    },
+    "skills": {
+      "default": [],
+      "maxItems": 10,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,40}$"
+          },
+          "path": {
+            "type": "string",
+            "pattern": "^skills\\/[a-z][a-z0-9-]{1,40}\\/SKILL\\.md$"
+          }
+        },
+        "required": [
+          "name",
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "evals": {
+      "default": "evals/cases.json",
+      "type": "string",
+      "pattern": "^evals\\/[A-Za-z0-9/_.-]+\\.json$"
+    },
+    "limits": {
+      "default": {
+        "maxCallsPerMinute": 30
+      },
+      "type": "object",
+      "properties": {
+        "maxCallsPerMinute": {
+          "default": 30,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "id",
+    "name",
+    "version",
+    "description",
+    "repository",
+    "status",
+    "mcp",
+    "endpoints",
+    "auth",
+    "tools"
+  ],
+  "additionalProperties": false
+}

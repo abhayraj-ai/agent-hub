@@ -1,0 +1,37 @@
+{
+  "$schema": "https://raw.githubusercontent.com/abhayraj-ai/agent-hub/main/schema/capability.schema.json",
+  "schemaVersion": 1,
+  "id": "trip-planner",
+  "name": "Trip Planner Agent",
+  "version": "1.0.0",
+  "description": "Turns a trip request into day-by-day itinerary options with budgets, and refines a plan from feedback. Runs on mock travel providers, so prices and availability are illustrative.",
+  "repository": "abhayraj-ai/ai-trip-planner-agent",
+  "status": "experimental",
+  "mcp": { "transport": "streamable-http", "path": "/api/mcp" },
+  "endpoints": { "production": "https://ai-trip-concierge-agent.vercel.app" },
+  "health": { "path": "/api/health" },
+  "auth": { "type": "bearer" },
+  "tools": [
+    {
+      "name": "plan_trip",
+      "summary": "Plan a trip from a request and preferences; returns a trip id and itinerary options with estimated costs.",
+      "sideEffects": "reads_external",
+      "timeoutMs": 55000
+    },
+    {
+      "name": "get_trip",
+      "summary": "Fetch a planned trip by id, with its status and itinerary options.",
+      "sideEffects": "reads_external",
+      "timeoutMs": 15000
+    },
+    {
+      "name": "refine_trip",
+      "summary": "Change a planned trip from a plain-language instruction, such as a slower pace or a lower budget.",
+      "sideEffects": "reads_external",
+      "timeoutMs": 55000
+    }
+  ],
+  "skills": [{ "name": "trip-planning", "path": "skills/trip-planning/SKILL.md" }],
+  "evals": "evals/cases.json",
+  "limits": { "maxCallsPerMinute": 20 }
+}

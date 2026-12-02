@@ -1,0 +1,41 @@
+name: Capability checks
+
+# Checks each registered capability's live deployment against its manifest:
+# declared tools are served, skills are readable and live evals pass.
+# Needs a repository secret per capability, for example
+# CAPABILITY_TOKEN_WEB_RESEARCH; capabilities without one are skipped.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 9 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: web-research
+            secret: CAPABILITY_TOKEN_WEB_RESEARCH
+          - id: trip-planner
+            secret: CAPABILITY_TOKEN_TRIP_PLANNER
+    env:
+      TOKEN: ${{ secrets[matrix.secret] }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check ${{ matrix.id }}
+        if: env.TOKEN != ''
+        run: env "${{ matrix.secret }}=$TOKEN" npm run capability:check -- ${{ matrix.id }}
+      - name: Skip ${{ matrix.id }} (no token secret)
+        if: env.TOKEN == ''
+        run: echo "::notice::Add the ${{ matrix.secret }} secret to check ${{ matrix.id }}."
