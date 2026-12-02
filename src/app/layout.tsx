@@ -12,7 +12,7 @@ import { isOwner } from "@/lib/studio/owner";
 
 export const metadata: Metadata = {
   title: { default: "Agent Studio", template: "%s · Agent Studio" },
-  description: "Build, connect and run AI agents: MCP servers, subagents, skills and plugins, with your own model keys.",
+  description: "Build, connect and run AI agents: MCP servers, subagents, skills and plugins. Pay as you go with credits.",
 };
 
 const clerkAppearance = {

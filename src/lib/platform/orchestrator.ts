@@ -1,52 +1,39 @@
 import "server-only";
-import { ChatAnthropic } from "@langchain/anthropic";
+import { randomUUID } from "node:crypto";
+import { AIMessage } from "@langchain/core/messages";
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import { tool, type StructuredToolInterface } from "@langchain/core/tools";
-import { ChatDeepSeek } from "@langchain/deepseek";
-import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
 import { MemorySaver, type BaseCheckpointSaver } from "@langchain/langgraph";
 import { PostgresSaver } from "@langchain/langgraph-checkpoint-postgres";
 import { ChatOpenAI } from "@langchain/openai";
 import { getVercelOidcToken } from "@vercel/oidc";
-import { createAgent, humanInTheLoopMiddleware, modelCallLimitMiddleware, toolCallLimitMiddleware } from "langchain";
+import { createAgent, createMiddleware, humanInTheLoopMiddleware, modelCallLimitMiddleware, toolCallLimitMiddleware } from "langchain";
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 import { hubGateway, hubRegistry } from "@/lib/hub";
 import { qualify } from "@/lib/gateway/names";
+import type { Meter } from "./credits";
 import { parseSkill } from "./probe";
 import { callUserTool } from "./remote";
-import type { ModelProvider, UserAgent } from "./types";
+import type { UserAgent } from "./types";
 
 const MAX_TOOL_TEXT = 20_000;
+export const OUT_OF_CREDITS = "You're out of credits, so I stopped here. Buy more on the Billing page and send your message again.";
 
-/** Default models per provider: capable, low-cost choices. Override with STUDIO_MODEL_<PROVIDER>. */
-export const DEFAULT_MODELS: Record<ModelProvider | "trial", string> = {
-  openai: process.env.STUDIO_MODEL_OPENAI || "gpt-5-mini",
-  anthropic: process.env.STUDIO_MODEL_ANTHROPIC || "claude-haiku-5-5",
-  google: process.env.STUDIO_MODEL_GOOGLE || "gemini-3-flash",
-  deepseek: process.env.STUDIO_MODEL_DEEPSEEK || "deepseek-chat",
-  trial: process.env.STUDIO_CHAT_MODEL || "anthropic/claude-haiku-5.5",
-};
-
-export type ModelChoice = { provider: ModelProvider; key: string } | { provider: "trial" };
-
-export async function buildModel(choice: ModelChoice): Promise<BaseChatModel> {
-  const common = { maxTokens: 1500, maxRetries: 1 };
-  switch (choice.provider) {
-    case "openai":
-      return new ChatOpenAI({ model: DEFAULT_MODELS.openai, apiKey: choice.key, ...common });
-    case "anthropic":
-      return new ChatAnthropic({ model: DEFAULT_MODELS.anthropic, apiKey: choice.key, ...common });
-    case "google":
-      return new ChatGoogleGenerativeAI({ model: DEFAULT_MODELS.google, apiKey: choice.key, maxOutputTokens: 1500, maxRetries: 1 });
-    case "deepseek":
-      return new ChatDeepSeek({ model: DEFAULT_MODELS.deepseek, apiKey: choice.key, ...common });
-    case "trial": {
-      // Vercel AI Gateway's OpenAI-compatible endpoint, paid by the hub's capped gateway budget.
-      const apiKey = process.env.AI_GATEWAY_API_KEY || (process.env.VERCEL ? await getVercelOidcToken() : undefined);
-      if (!apiKey) throw new Error("The free trial model is not available on this deployment.");
-      return new ChatOpenAI({ model: DEFAULT_MODELS.trial, apiKey, configuration: { baseURL: "https://ai-gateway.vercel.sh/v1" }, ...common });
-    }
-  }
+/**
+ * Every model runs through Vercel AI Gateway on the hub's account (one key,
+ * every provider), via its OpenAI-compatible endpoint.
+ */
+export async function buildModel(modelId: string): Promise<BaseChatModel> {
+  const apiKey = process.env.AI_GATEWAY_API_KEY || (process.env.VERCEL ? await getVercelOidcToken() : undefined);
+  if (!apiKey) throw new Error("The model service is not configured on this deployment.");
+  return new ChatOpenAI({
+    model: modelId,
+    apiKey,
+    configuration: { baseURL: "https://ai-gateway.vercel.sh/v1" },
+    maxTokens: 1500,
+    maxRetries: 1,
+    streamUsage: true,
+  });
 }
 
 let checkpointer: Promise<BaseCheckpointSaver> | undefined;
@@ -100,7 +87,7 @@ export interface Toolbox {
  * the user's own MCP servers and subagents, and a reader for their skills.
  * Anything that is not read-only waits for the user's approval.
  */
-export async function buildToolbox(options: { userAgents: UserAgent[]; beforePlatformCall?: () => Promise<string | null> }): Promise<Toolbox> {
+export async function buildToolbox(options: { userAgents: UserAgent[]; meter?: Meter }): Promise<Toolbox> {
   const tools: StructuredToolInterface[] = [];
   const interruptOn: Toolbox["interruptOn"] = {};
   const approve = { allowedDecisions: ["approve", "reject"] as Array<"approve" | "reject"> };
@@ -112,15 +99,17 @@ export async function buildToolbox(options: { userAgents: UserAgent[]; beforePla
     const needsApproval = spec?.requiresConfirmation ?? false;
     tools.push(
       tool(
-        async (input: Record<string, unknown>) => {
-          const blocked = spec && options.beforePlatformCall ? await options.beforePlatformCall() : null;
-          if (blocked) return blocked;
+        async (input: Record<string, unknown>, config?: { toolCall?: { id?: string } }) => {
+          const metered = Boolean(spec && options.meter);
+          if (metered && !(await options.meter!.canSpend())) return `Error: ${OUT_OF_CREDITS}`;
           let result = await gateway.callTool(live.name, input ?? {});
           const pending = result.structuredContent as { status?: string; confirmationToken?: string } | undefined;
           if (needsApproval && pending?.status === "confirmation_required" && pending.confirmationToken) {
             result = await gateway.callTool(live.name, { ...input, confirmation_token: pending.confirmationToken });
           }
-          return result.isError ? `Error: ${resultText(result)}` : resultText(result);
+          if (result.isError) return `Error: ${resultText(result)}`;
+          if (metered) await options.meter!.chargeTool(config?.toolCall?.id ?? randomUUID(), live.name);
+          return resultText(result);
         },
         { name: live.name, description: (live.description ?? live.name).slice(0, 1000), schema: stripConfirmation(live.inputSchema) as never },
       ),
@@ -192,13 +181,37 @@ export async function buildToolbox(options: { userAgents: UserAgent[]; beforePla
   return { tools, interruptOn, prompt };
 }
 
-export async function buildOrchestrator(model: BaseChatModel, toolbox: Toolbox) {
+/** Checks the balance before each model call and charges actual token usage after it. */
+export function meteringMiddleware(meter: Meter, modelId: string) {
+  return createMiddleware({
+    name: "CreditMetering",
+    wrapModelCall: async (request, handler) => {
+      if (!(await meter.canSpend())) return new AIMessage(OUT_OF_CREDITS);
+      const response = await handler(request);
+      const usage = (response as AIMessage).usage_metadata;
+      if (usage) {
+        await meter.chargeModel(String((response as AIMessage).id ?? randomUUID()), modelId, {
+          inputTokens: usage.input_tokens ?? 0,
+          outputTokens: usage.output_tokens ?? 0,
+          cachedInputTokens: usage.input_token_details?.cache_read ?? 0,
+        });
+      } else {
+        // No usage reported: charge the run's worst case rather than nothing.
+        await meter.chargeModel(String((response as AIMessage).id ?? randomUUID()), modelId, { inputTokens: 8000, outputTokens: 1500 });
+      }
+      return response;
+    },
+  });
+}
+
+export async function buildOrchestrator(model: BaseChatModel, toolbox: Toolbox, meter: Meter, modelId: string) {
   return createAgent({
     model,
     tools: toolbox.tools,
     systemPrompt: toolbox.prompt,
     checkpointer: await chatCheckpointer(),
     middleware: [
+      meteringMiddleware(meter, modelId),
       humanInTheLoopMiddleware({ interruptOn: toolbox.interruptOn, descriptionPrefix: "This tool acts on your behalf" }),
       modelCallLimitMiddleware({ runLimit: 10, exitBehavior: "end" }),
       toolCallLimitMiddleware({ runLimit: 16, exitBehavior: "end" }),

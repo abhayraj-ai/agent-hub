@@ -341,3 +341,16 @@ textarea { min-height: 84px; resize: vertical; line-height: 1.5; }
 .key-row form { display: flex; gap: 8px; grid-column: 1 / -1; }
 .key-row form input { flex: 1; }
 .kind-tag { text-transform: none; }
+.model-select { width: auto; padding: 5px 28px 5px 10px; font-size: 13px; border-radius: 999px; }
+.balance { display: flex; align-items: baseline; gap: 10px; margin: 0; font-size: 40px; font-weight: 600; letter-spacing: -0.02em; }
+.balance span { font-size: 15px; font-weight: 450; color: var(--ink-2); letter-spacing: 0; }
+.pack-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+.pack { padding: 18px; }
+.pack h3 { margin: 0 0 6px; font-size: 15px; }
+.pack-credits { margin: 0 0 4px; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+.rates { width: 100%; border-collapse: collapse; font-size: 14px; }
+.rates th { text-align: left; font-weight: 550; color: var(--ink-2); font-size: 13px; padding: 8px 8px 8px 0; border-bottom: 1px solid var(--line); }
+.rates td { padding: 10px 8px 10px 0; border-bottom: 1px solid var(--line); }
+.rates tr:last-child td { border-bottom: 0; }
+.credit-in { color: var(--ok-ink, #157347); font-weight: 550; }
+@media (max-width: 640px) { .rates { font-size: 13px; } .rates th:first-child, .rates td:first-child { max-width: 120px; } }
