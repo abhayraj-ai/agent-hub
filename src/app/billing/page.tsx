@@ -49,7 +49,7 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
         {ready ? (
           <div className="panel">
             <div className="panel-body">
-              <p style={{ marginTop: 0 }}>Sign in to see your credits. New accounts start with {settings.signupCredits} free credits.</p>
+              <p style={{ marginTop: 0 }}>Sign in with Google or GitHub to see your credits. New accounts start with {settings.signupCredits} free credits.</p>
               <Link className="btn" href="/sign-in?next=/billing">
                 Sign in
               </Link>

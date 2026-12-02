@@ -31,7 +31,7 @@ export default async function NewAgent({ searchParams }: { searchParams: Promise
       ) : !userId ? (
         <div className="panel">
           <div className="panel-body">
-            <p style={{ marginTop: 0 }}>Sign in to add agents. They stay private to you until you publish them.</p>
+            <p style={{ marginTop: 0 }}>Sign in with your Google or GitHub account to add agents. They stay private to you until you publish them.</p>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <Link className="btn" href="/sign-up">
                 Create an account
