@@ -31,14 +31,14 @@ export function SignInForm({ next }: { next: string }) {
       router.push(next);
       router.refresh();
     } catch {
-      setError("The studio could not be reached. Check your connection and try again.");
+      setError("Agent Studio could not be reached. Check your connection and try again.");
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <form className="panel" onSubmit={submit} noValidate>
+    <form onSubmit={submit} noValidate>
       <div className="field">
         <label htmlFor="hub-token">Hub token</label>
         <input
@@ -53,14 +53,16 @@ export function SignInForm({ next }: { next: string }) {
             setError(null);
           }}
         />
-        <small id="hub-token-hint">One of the tokens in this deployment&apos;s HUB_API_TOKENS. It stays on the server; the studio keeps only a signed session cookie for 7 days.</small>
+        <small className="hint" id="hub-token-hint">
+          A token from this deployment&apos;s HUB_API_TOKENS. It never leaves the server; you stay signed in for 7 days.
+        </small>
         {error && (
-          <p className="error" id="hub-token-error" role="alert">
+          <p className="error-text" id="hub-token-error" role="alert">
             {error}
           </p>
         )}
       </div>
-      <button type="submit" className="button" disabled={busy}>
+      <button type="submit" className="btn" style={{ width: "100%" }} disabled={busy}>
         {busy ? "Signing in…" : "Sign in"}
       </button>
     </form>
