@@ -9,5 +9,5 @@ export default clerkConfigured ? clerkMiddleware() : (_request: NextRequest) => 
 
 export const config = {
   // The MCP endpoint and health check use bearer tokens, not browser sessions.
-  matcher: ["/((?!_next|api/mcp|api/health|.*\\..*).*)", "/(api(?!/mcp|/health))(.*)"],
+  matcher: ["/((?!_next|api/mcp|api/health|api/billing/webhook|.*\\..*).*)", "/(api(?!/mcp|/health|/billing/webhook))(.*)"],
 };

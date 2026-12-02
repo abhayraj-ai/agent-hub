@@ -40,13 +40,41 @@ Up to 12 parts. Plugin parts can't carry secrets; connect authenticated servers 
 - Tools not marked `readOnlyHint` in their MCP annotations ask for approval before running.
 - Per-user daily limits: 120 connection checks, 40 new agents, 200 tool runs, 50 agents total.
 
-## Model keys
+## Models and credits
 
-Users add their own keys under **API keys** (OpenAI, Anthropic, Google Gemini, DeepSeek, and
-optionally LangSmith for their own traces). Each key is checked against the provider, then
-sealed with AES-256-GCM bound to the user and provider. Only the last four characters are
-ever sent to the browser. Without a key, a user gets a few free chats a day on the hub's
-AI Gateway budget.
+Agent Studio runs every model itself, through Vercel AI Gateway on the hub's account, and keeps
+all data in its own Supabase project. Users never bring provider keys. They pay with prepaid
+credits (1 credit = US$0.01):
+
+- **Model calls** are charged after each call at the AI Gateway list price for the tokens used,
+  times `STUDIO_CREDIT_MARKUP` (default 1.5), rounded up, at least 1 credit. Prices come from
+  AI Gateway's public `/v1/models` list, refreshed hourly; a model with no listed price is never
+  offered. Users pick from `STUDIO_MODELS` (models missing from the gateway are hidden).
+- **Built-in agent runs** (web research, trip planner) cost `STUDIO_CREDITS_PER_TOOL_RUN`
+  (default 2) per successful call. Agents users connect themselves cost nothing extra.
+- A chat needs at least `STUDIO_MIN_CREDITS_TO_START` (default 2). The balance is checked before
+  every model call, so a run stops cleanly when it reaches zero; at most one call can take the
+  balance slightly below zero.
+- New accounts get `STUDIO_SIGNUP_CREDITS` (default 50) once.
+- The hub owner is never charged.
+
+Every change goes through `studio_credit_apply`, which writes an append-only ledger row and is
+idempotent on `(reason, ref)`: model calls are keyed by the provider's response id, tool runs by
+the tool-call id, purchases by the Checkout Session id, refunds by charge id plus refunded amount,
+disputes by dispute id. Webhook retries and replays never double-count.
+
+### Buying credits (Stripe)
+
+`/billing` shows the balance, packs, rates and recent activity. Buying opens Stripe Checkout,
+created on the server from `STUDIO_CREDIT_PACKS` (default: 500 for $5, 2,200 for $20, 6,000
+for $50); the browser only names a pack. `POST /api/billing/webhook` verifies the Stripe
+signature on the raw body, then:
+
+| Event | Effect |
+| --- | --- |
+| `checkout.session.completed`, `checkout.session.async_payment_succeeded` (paid) | Adds the pack's credits, if the amount paid covers the pack price |
+| `charge.refunded` | Removes credits in proportion to the amount refunded |
+| `charge.dispute.created` | Removes the pack's credits |
 
 ## Setting up a deployment
 
@@ -59,15 +87,23 @@ AI Gateway budget.
    Put your own Clerk user id in `STUDIO_OWNER_USER_IDS`.
 3. **Encryption**: set `STUDIO_ENCRYPTION_KEY` to `openssl rand -base64 32`. Keep a copy
    somewhere safe; losing or changing it makes stored keys unreadable.
-4. **LangSmith** (optional): set `LANGSMITH_API_KEY` and `LANGSMITH_PROJECT`.
-5. Redeploy. Until all of 1–3 are set, accounts stay off and the hub works as before.
+4. **Stripe**: in the Stripe dashboard, add a webhook endpoint
+   `https://<your domain>/api/billing/webhook` for `checkout.session.completed`,
+   `checkout.session.async_payment_succeeded`, `charge.refunded` and `charge.dispute.created`.
+   Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`. Use test-mode keys first.
+5. **AI Gateway budget**: paying users' model calls are billed to the hub's Vercel team. Raise
+   the AI Gateway spend limit to match expected usage; credits are priced above cost by the markup.
+6. **LangSmith** (optional): set `LANGSMITH_TRACING=true`, `LANGSMITH_API_KEY` and `LANGSMITH_PROJECT`.
+7. Redeploy. Until 1–3 are set, accounts stay off; until 4 is set, users can use their welcome
+   credits but can't buy more.
 
 ## The orchestrator
 
 Chat runs a LangGraph agent (`createAgent` from `langchain`) built per request with:
 
-- the user's model: their own key (Anthropic, OpenAI, Gemini or DeepSeek, first one found), or the
-  free-trial model on Vercel AI Gateway;
+- the model the user picked, served by Vercel AI Gateway on the hub's account;
+- a credit-metering middleware that checks the balance before each model call and charges the
+  reported token usage after it;
 - tools from the built-in agents, the user's MCP servers and subagents, and a `skills__read` tool;
 - `humanInTheLoopMiddleware` on every tool that is not read-only, so a run pauses until the user
   approves or declines in the chat; plus model-call and tool-call limits per run.
@@ -77,4 +113,4 @@ connection string, pooler on port 6543) is set, in memory otherwise. Each chat i
 `<user id>:<chat id>`.
 
 Traces go to LangSmith when `LANGSMITH_TRACING=true` and `LANGSMITH_API_KEY` are set on the
-deployment. A user who adds their own LangSmith key also gets their runs in their own project.
+deployment. Each run is tagged with the model used.

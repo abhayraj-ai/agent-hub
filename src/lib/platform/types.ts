@@ -3,19 +3,6 @@ import { z } from "zod";
 export const AGENT_KINDS = ["mcp", "subagent", "skill", "plugin"] as const;
 export type AgentKind = (typeof AGENT_KINDS)[number];
 
-export const PROVIDERS = ["openai", "anthropic", "google", "deepseek", "langsmith"] as const;
-export type Provider = (typeof PROVIDERS)[number];
-export const MODEL_PROVIDERS = ["openai", "anthropic", "google", "deepseek"] as const;
-export type ModelProvider = (typeof MODEL_PROVIDERS)[number];
-
-export const PROVIDER_LABELS: Record<Provider, string> = {
-  openai: "OpenAI",
-  anthropic: "Anthropic",
-  google: "Google Gemini",
-  deepseek: "DeepSeek",
-  langsmith: "LangSmith (your own traces)",
-};
-
 /** What a stored tool looks like after probing an endpoint. */
 export const ToolSnapshot = z.object({
   name: z.string().max(128),
@@ -124,11 +111,6 @@ export const PluginInput = z.object({
 
 export const AgentInput = z.discriminatedUnion("kind", [McpInput, SubagentInput, SkillInput, PluginInput]);
 export type AgentInput = z.infer<typeof AgentInput>;
-
-export const KeyInput = z.object({
-  provider: z.enum(PROVIDERS),
-  key: z.string().trim().min(8, "That key looks too short.").max(400),
-});
 
 export const PatchInput = z.object({
   visibility: z.enum(["private", "public"]).optional(),

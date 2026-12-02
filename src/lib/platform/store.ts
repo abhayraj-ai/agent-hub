@@ -2,7 +2,7 @@ import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { encryptionKey, supabaseConfig } from "./config";
 import { lastFour, open, seal, type Sealed } from "./crypto";
-import type { AgentKind, Provider, ToolSnapshot, UserAgent } from "./types";
+import type { AgentKind, ToolSnapshot, UserAgent } from "./types";
 
 export class StoreUnavailableError extends Error {}
 
@@ -73,7 +73,6 @@ function toAgent(row: Row): UserAgent {
 }
 
 const secretContext = (ownerId: string, slug: string) => `agent-auth:${ownerId}:${slug}`;
-const providerContext = (ownerId: string, provider: Provider) => `provider-key:${ownerId}:${provider}`;
 
 function fail(error: { message: string; code?: string } | null): void {
   if (!error) return;
@@ -193,41 +192,45 @@ export async function agentSecret(agent: UserAgent): Promise<string | null> {
   return sealed ? open(key(), sealed, secretContext(agent.ownerId, agent.slug)) : null;
 }
 
-export interface KeySummary {
-  provider: Provider;
-  last4: string;
+export type CreditReason = "signup_grant" | "purchase" | "usage_model" | "usage_tool" | "refund" | "dispute" | "adjustment";
+
+/** Applies a credit change exactly once per (reason, ref); returns the balance after it. */
+export async function applyCredits(ownerId: string, delta: number, reason: CreditReason, ref: string, detail: Record<string, unknown> = {}): Promise<number> {
+  if (!Number.isSafeInteger(delta) || delta === 0) throw new Error("Credit changes must be non-zero whole numbers.");
+  const { data, error } = await db().rpc("studio_credit_apply", { p_owner: ownerId, p_delta: delta, p_reason: reason, p_ref: ref.slice(0, 200), p_detail: detail });
+  fail(error);
+  return Number(data);
+}
+
+export async function creditBalance(ownerId: string): Promise<number> {
+  const { data, error } = await db().from("studio_credit_accounts").select("balance").eq("owner_id", ownerId).maybeSingle();
+  fail(error);
+  return data ? Number((data as { balance: number }).balance) : 0;
+}
+
+export interface LedgerEntry {
+  delta: number;
+  reason: CreditReason;
+  detail: Record<string, unknown>;
+  balanceAfter: number;
   createdAt: string;
 }
 
-export async function listKeys(ownerId: string): Promise<KeySummary[]> {
-  const { data, error } = await db().from("studio_provider_keys").select("provider, last4, created_at").eq("owner_id", ownerId);
+export async function creditLedger(ownerId: string, limit = 50): Promise<LedgerEntry[]> {
+  const { data, error } = await db()
+    .from("studio_credit_ledger")
+    .select("delta, reason, detail, balance_after, created_at")
+    .eq("owner_id", ownerId)
+    .order("id", { ascending: false })
+    .limit(limit);
   fail(error);
-  return (data as Array<{ provider: Provider; last4: string; created_at: string }>).map((row) => ({
-    provider: row.provider,
-    last4: row.last4,
+  return (data as Array<{ delta: number; reason: CreditReason; detail: Record<string, unknown>; balance_after: number; created_at: string }>).map((row) => ({
+    delta: Number(row.delta),
+    reason: row.reason,
+    detail: row.detail ?? {},
+    balanceAfter: Number(row.balance_after),
     createdAt: row.created_at,
   }));
-}
-
-export async function saveKey(ownerId: string, provider: Provider, value: string): Promise<KeySummary> {
-  const created = new Date().toISOString();
-  const { error } = await db()
-    .from("studio_provider_keys")
-    .upsert({ owner_id: ownerId, provider, secret: seal(key(), value.trim(), providerContext(ownerId, provider)), last4: lastFour(value), created_at: created });
-  fail(error);
-  return { provider, last4: lastFour(value), createdAt: created };
-}
-
-export async function deleteKey(ownerId: string, provider: Provider): Promise<void> {
-  const { error } = await db().from("studio_provider_keys").delete().eq("owner_id", ownerId).eq("provider", provider);
-  fail(error);
-}
-
-/** Decrypted provider key; server-side only, never returned to the browser. */
-export async function providerKey(ownerId: string, provider: Provider): Promise<string | null> {
-  const { data, error } = await db().from("studio_provider_keys").select("secret").eq("owner_id", ownerId).eq("provider", provider).maybeSingle();
-  fail(error);
-  return data ? open(key(), (data as { secret: Sealed }).secret, providerContext(ownerId, provider)) : null;
 }
 
 /** Takes one unit of a daily quota; false when it is used up. */

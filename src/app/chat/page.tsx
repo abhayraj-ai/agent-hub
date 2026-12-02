@@ -3,9 +3,11 @@ import Link from "next/link";
 import { ChatPanel } from "@/components/ChatPanel";
 import { signedInUserId } from "@/lib/platform/auth";
 import { platformReady } from "@/lib/platform/config";
-import { TRIAL_CHATS_PER_DAY } from "@/lib/platform/limits";
-import { listKeys, listMyAgents } from "@/lib/platform/store";
-import { MODEL_PROVIDERS, PROVIDER_LABELS, type UserAgent } from "@/lib/platform/types";
+import { billingSettings } from "@/lib/platform/billing";
+import { ensureSignupGrant } from "@/lib/platform/credits";
+import { offeredModels } from "@/lib/platform/models";
+import { creditBalance, listMyAgents } from "@/lib/platform/store";
+import type { UserAgent } from "@/lib/platform/types";
 import { loadCatalog } from "@/lib/studio/catalog";
 import { isOwner } from "@/lib/studio/owner";
 
@@ -27,7 +29,7 @@ export default async function Chat({ searchParams }: { searchParams: Promise<{ q
           <h1>Sign in to chat with your agents</h1>
           <p className="muted">
             The orchestrator plans with a model, calls the agents you&apos;ve connected and asks before anything acts for you.
-            {ready ? ` New accounts get ${TRIAL_CHATS_PER_DAY} free chats a day; add your own model key for more.` : ""}
+            {ready ? ` New accounts start with ${billingSettings().signupCredits} free credits.` : ""}
           </p>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 18 }}>
             <Link className="btn" href={`/sign-in?next=${encodeURIComponent(next)}`}>
@@ -44,13 +46,12 @@ export default async function Chat({ searchParams }: { searchParams: Promise<{ q
     );
   }
 
-  const [mine, keys] = userId ? await Promise.all([listMyAgents(userId).catch(() => [] as UserAgent[]), listKeys(userId).catch(() => [])]) : [[], []];
-  const provider = MODEL_PROVIDERS.find((entry) => keys.some((key) => key.provider === entry));
-  const modelNote = provider
-    ? `Using your ${PROVIDER_LABELS[provider]} key`
-    : owner
-      ? "Using the hub's AI Gateway budget"
-      : `Free trial: ${TRIAL_CHATS_PER_DAY} chats a day`;
+  if (userId && !owner) await ensureSignupGrant(userId).catch(() => undefined);
+  const [mine, balance, models] = await Promise.all([
+    userId ? listMyAgents(userId).catch(() => [] as UserAgent[]) : Promise.resolve([] as UserAgent[]),
+    userId && !owner ? creditBalance(userId).catch(() => 0) : Promise.resolve(null),
+    offeredModels(),
+  ]);
 
   const agents = [
     ...catalog.map(({ id, name, online }) => ({ id, name, online })),
@@ -58,5 +59,12 @@ export default async function Chat({ searchParams }: { searchParams: Promise<{ q
     { id: "skills", name: "Your skills", online: true },
   ];
 
-  return <ChatPanel agents={agents} initialPrompt={q?.slice(0, 4000)} modelNote={modelNote} needsKey={!provider && !owner} />;
+  return (
+    <ChatPanel
+      agents={agents}
+      initialPrompt={q?.slice(0, 4000)}
+      models={models.map(({ id, name }) => ({ id, name }))}
+      credits={balance}
+    />
+  );
 }

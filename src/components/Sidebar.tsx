@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AgentAvatar } from "./AgentAvatar";
 import { SignOutButton, UserButton } from "@clerk/nextjs";
-import { AgentsIcon, BookIcon, ChatIcon, GitHubIcon, HomeIcon, KeyIcon, MenuIcon, PlugIcon, PlusIcon } from "./Icons";
+import { AgentsIcon, BookIcon, ChatIcon, GitHubIcon, HomeIcon, MenuIcon, PlugIcon, PlusIcon, WalletIcon } from "./Icons";
 
 export interface FleetSummary {
   agents: Array<{ id: string; name: string; online: boolean }>;
@@ -17,7 +17,7 @@ const NAV = [
   { href: "/agents", label: "Agents", icon: AgentsIcon, match: (p: string) => (p.startsWith("/agents") && p !== "/agents/new") || p.startsWith("/capabilities") },
   { href: "/agents/new", label: "Add agent", icon: PlusIcon, match: (p: string) => p === "/agents/new" },
   { href: "/chat", label: "Chat", icon: ChatIcon, match: (p: string) => p.startsWith("/chat") },
-  { href: "/settings", label: "API keys", icon: KeyIcon, match: (p: string) => p.startsWith("/settings") },
+  { href: "/billing", label: "Billing", icon: WalletIcon, match: (p: string) => p.startsWith("/billing") },
   { href: "/connect", label: "Connect", icon: PlugIcon, match: (p: string) => p.startsWith("/connect") },
 ];
 

@@ -13,7 +13,7 @@ vi.mock("@/lib/hub", () => ({
 const callUserTool = vi.fn(async () => ({ isError: false, text: "ticket #42 opened" }));
 vi.mock("@/lib/platform/remote", () => ({ callUserTool }));
 
-const { buildOrchestrator, buildToolbox } = await import("@/lib/platform/orchestrator");
+const { buildOrchestrator, buildToolbox, OUT_OF_CREDITS } = await import("@/lib/platform/orchestrator");
 
 /** A scripted chat model: returns the next queued reply on each call. */
 class ScriptedModel extends BaseChatModel {
@@ -82,7 +82,17 @@ describe("LangGraph orchestrator", () => {
       new AIMessage({ content: "", tool_calls: [{ id: "call_1", name: "u_support_desk__open_ticket", args: { title: "Printer on fire" } }] }),
       new AIMessage("Opened ticket #42."),
     ]);
-    const orchestrator = await buildOrchestrator(model, toolbox);
+    const charges: Array<{ ref: string; input: number; output: number }> = [];
+    const meter = {
+      canSpend: async () => true,
+      balance: async () => 100,
+      chargeModel: async (ref: string, _model: string, usage: { inputTokens: number; outputTokens: number }) => {
+        charges.push({ ref, input: usage.inputTokens, output: usage.outputTokens });
+        return 1;
+      },
+      chargeTool: async () => 0,
+    };
+    const orchestrator = await buildOrchestrator(model, toolbox, meter, "anthropic/claude-haiku-5.5");
     const config = { configurable: { thread_id: "user_1:chat-a" } };
 
     const first = await collect(
@@ -97,5 +107,20 @@ describe("LangGraph orchestrator", () => {
     );
     expect(callUserTool).toHaveBeenCalledWith(expect.objectContaining({ slug: "support-desk" }), "open_ticket", { title: "Printer on fire" });
     expect(second.some((chunk) => chunk.type === "tool-output-available")).toBe(true);
+    // Both model calls were metered, once each.
+    expect(charges).toHaveLength(2);
+    expect(new Set(charges.map((charge) => charge.ref)).size).toBe(2);
+  });
+
+  it("stops before calling the model when the user is out of credits", async () => {
+    const toolbox = await buildToolbox({ userAgents: [] });
+    const model = new ScriptedModel([new AIMessage("should not be produced")]);
+    const generate = vi.spyOn(model, "_generate");
+    const meter = { canSpend: async () => false, balance: async () => 0, chargeModel: vi.fn(async () => 0), chargeTool: async () => 0 };
+    const orchestrator = await buildOrchestrator(model, toolbox, meter, "anthropic/claude-haiku-5.5");
+    const result = await orchestrator.invoke({ messages: [{ role: "user", content: "hi" }] } as never, { configurable: { thread_id: "user_1:chat-b" } });
+    expect(generate).not.toHaveBeenCalled();
+    expect(meter.chargeModel).not.toHaveBeenCalled();
+    expect(String(result.messages.at(-1)?.content)).toBe(OUT_OF_CREDITS);
   });
 });

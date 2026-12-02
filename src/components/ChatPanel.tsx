@@ -1,7 +1,11 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
-import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses, type DynamicToolUIPart } from "ai";
+import {
+  DefaultChatTransport,
+  lastAssistantMessageIsCompleteWithApprovalResponses,
+  type DynamicToolUIPart,
+} from "ai";
 import { useEffect, useRef, useState } from "react";
 import { AgentAvatar } from "./AgentAvatar";
 import { ArrowUpIcon } from "./Icons";
@@ -22,20 +26,40 @@ const STATUS: Record<DynamicToolUIPart["state"], string> = {
 
 function splitName(toolName: string): { agentId: string; tool: string } {
   const [capability, tool] = toolName.split("__");
-  return tool ? { agentId: capability.replace(/_/g, "-"), tool } : { agentId: "hub", tool: toolName };
+  return tool
+    ? { agentId: capability.replace(/_/g, "-"), tool }
+    : { agentId: "hub", tool: toolName };
 }
 
-function stateOf(part: DynamicToolUIPart): { label: string; tone: "on" | "off" | "live" | "ask" } {
-  const output = part.state === "output-available" ? (part.output as { isError?: boolean }) : null;
-  if (part.state === "approval-requested") return { label: STATUS[part.state], tone: "ask" };
-  if (part.state === "output-error" || part.state === "output-denied" || output?.isError)
-    return { label: output?.isError ? "Reported a problem" : STATUS[part.state], tone: "off" };
-  if (part.state === "output-available") return { label: STATUS[part.state], tone: "on" };
+function stateOf(part: DynamicToolUIPart): {
+  label: string;
+  tone: "on" | "off" | "live" | "ask";
+} {
+  const output =
+    part.state === "output-available"
+      ? (part.output as { isError?: boolean })
+      : null;
+  if (part.state === "approval-requested")
+    return { label: STATUS[part.state], tone: "ask" };
+  if (
+    part.state === "output-error" ||
+    part.state === "output-denied" ||
+    output?.isError
+  )
+    return {
+      label: output?.isError ? "Reported a problem" : STATUS[part.state],
+      tone: "off",
+    };
+  if (part.state === "output-available")
+    return { label: STATUS[part.state], tone: "on" };
   return { label: STATUS[part.state], tone: "live" };
 }
 
 function agentName(agents: AgentRef[], id: string): string {
-  return agents.find((agent) => agent.id === id)?.name ?? (id === "hub" ? "Agent Studio" : id);
+  return (
+    agents.find((agent) => agent.id === id)?.name ??
+    (id === "hub" ? "Agent Studio" : id)
+  );
 }
 
 function Step({
@@ -49,18 +73,26 @@ function Step({
 }) {
   const { agentId, tool } = splitName(part.toolName);
   const state = stateOf(part);
-  const output = part.state === "output-available" ? (part.output as { text?: string }) : null;
+  const output =
+    part.state === "output-available"
+      ? (part.output as { text?: string })
+      : null;
   return (
     <div className={`step${state.tone === "ask" ? " ask" : ""}`}>
       <AgentAvatar id={agentId} name={agentName(agents, agentId)} size="sm" />
       <details>
         <summary>
           <span>
-            <strong style={{ fontWeight: 550 }}>{agentName(agents, agentId)}</strong>{" "}
+            <strong style={{ fontWeight: 550 }}>
+              {agentName(agents, agentId)}
+            </strong>{" "}
             <span className="step-name">{tool}</span>
           </span>
           {state.tone === "live" ? (
-            <span className="subtle" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <span
+              className="subtle"
+              style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+            >
               <span className="dot-live" aria-hidden="true" /> {state.label}
             </span>
           ) : state.tone === "ask" ? (
@@ -78,14 +110,25 @@ function Step({
       {part.state === "approval-requested" && !part.approval.isAutomatic && (
         <div className="approval" role="alert" style={{ flexBasis: "100%" }}>
           <p>
-            This tool acts on your behalf. Open the step to check its inputs, then approve or decline.
-            {part.approval.requestReason ? ` ${part.approval.requestReason}` : ""}
+            This tool acts on your behalf. Open the step to check its inputs,
+            then approve or decline.
+            {part.approval.requestReason
+              ? ` ${part.approval.requestReason}`
+              : ""}
           </p>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button type="button" className="btn btn-sm" onClick={() => onApprove(part.approval.id, true)}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => onApprove(part.approval.id, true)}
+            >
               Approve
             </button>
-            <button type="button" className="btn btn-danger btn-sm" onClick={() => onApprove(part.approval.id, false)}>
+            <button
+              type="button"
+              className="btn btn-danger btn-sm"
+              onClick={() => onApprove(part.approval.id, false)}
+            >
               Decline
             </button>
           </div>
@@ -98,23 +141,44 @@ function Step({
 export function ChatPanel({
   agents,
   initialPrompt,
-  modelNote,
-  needsKey = false,
+  models,
+  credits,
 }: {
   agents: AgentRef[];
   initialPrompt?: string;
-  modelNote?: string;
-  needsKey?: boolean;
+  models: Array<{ id: string; name: string }>;
+  /** The user's credit balance at page load; null for the owner (not charged). */
+  credits: number | null;
 }) {
+  const [model, setModel] = useState(models[0]?.id ?? "");
+  // One transport per panel. It reads the chosen model when each request is sent,
+  // so approval follow-ups use the same model as the message that started the run.
+  const [{ selection, transport }] = useState(() => {
+    const holder = new Map([["model", models[0]?.id ?? ""]]);
+    return {
+      selection: holder,
+      transport: new DefaultChatTransport({
+        api: "/api/studio/chat",
+        body: () => ({ model: holder.get("model") }),
+      }),
+    };
+  });
   const [input, setInput] = useState("");
   const [inputError, setInputError] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const sentInitial = useRef(false);
   // Each chat is its own LangGraph thread; a new chat gets a new id.
   const [chatId, setChatId] = useState(() => crypto.randomUUID());
-  const { messages, sendMessage, status, stop, error, addToolApprovalResponse } = useChat({
+  const {
+    messages,
+    sendMessage,
+    status,
+    stop,
+    error,
+    addToolApprovalResponse,
+  } = useChat({
     id: chatId,
-    transport: new DefaultChatTransport({ api: "/api/studio/chat" }),
+    transport,
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
   });
   const busy = status === "submitted" || status === "streaming";
@@ -142,24 +206,80 @@ export function ChatPanel({
   }
 
   const calls = messages.flatMap((message) =>
-    message.role === "assistant" ? message.parts.filter((part): part is DynamicToolUIPart => part.type === "dynamic-tool") : [],
+    message.role === "assistant"
+      ? message.parts.filter(
+          (part): part is DynamicToolUIPart => part.type === "dynamic-tool",
+        )
+      : [],
   );
-  const involved = [...new Set(calls.map((call) => splitName(call.toolName).agentId))];
-  const title = messages.find((message) => message.role === "user")?.parts.map((part) => (part.type === "text" ? part.text : "")).join("");
+  const involved = [
+    ...new Set(calls.map((call) => splitName(call.toolName).agentId)),
+  ];
+  const title = messages
+    .find((message) => message.role === "user")
+    ?.parts.map((part) => (part.type === "text" ? part.text : ""))
+    .join("");
 
   return (
     <div className="chat-layout">
       <div className="chat-main">
         <div className="chat-top">
-          <h1 style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title || "New chat"}</h1>
-          <span style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
-            {modelNote && (
-              <a href="/settings" className="tag" style={{ textDecoration: "none" }} title="Manage model keys">
-                {modelNote}
+          <h1
+            style={{
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {title || "New chat"}
+          </h1>
+          <span
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              flexShrink: 0,
+            }}
+          >
+            {models.length > 1 && (
+              <>
+                <label htmlFor="chat-model" className="sr-only">
+                  Model
+                </label>
+                <select
+                  id="chat-model"
+                  className="model-select"
+                  value={model}
+                  disabled={busy}
+                  onChange={(event) => {
+                    selection.set("model", event.target.value);
+                    setModel(event.target.value);
+                  }}
+                >
+                  {models.map((entry) => (
+                    <option key={entry.id} value={entry.id}>
+                      {entry.name}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
+            {credits !== null && (
+              <a
+                href="/billing"
+                className="tag"
+                style={{ textDecoration: "none" }}
+                title="Credits and billing"
+              >
+                {credits.toLocaleString()} credits
               </a>
             )}
             {messages.length > 0 && !busy && (
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setChatId(crypto.randomUUID())}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setChatId(crypto.randomUUID())}
+              >
                 New chat
               </button>
             )}
@@ -171,12 +291,17 @@ export function ChatPanel({
             <div className="chat-empty">
               <h2>One request, every agent</h2>
               <p className="muted">
-                Agent Studio reads each agent&apos;s skill, chains their tools and stops for your approval before anything acts
-                for you.
+                Agent Studio reads each agent&apos;s skill, chains their tools
+                and stops for your approval before anything acts for you.
               </p>
               <div className="chips">
                 {STARTERS.map((starter) => (
-                  <button key={starter} type="button" className="chip" onClick={() => send(starter)}>
+                  <button
+                    key={starter}
+                    type="button"
+                    className="chip"
+                    onClick={() => send(starter)}
+                  >
                     {starter}
                   </button>
                 ))}
@@ -187,7 +312,9 @@ export function ChatPanel({
               {messages.map((message) =>
                 message.role === "user" ? (
                   <div key={message.id} className="msg-user">
-                    {message.parts.map((part) => (part.type === "text" ? part.text : "")).join("")}
+                    {message.parts
+                      .map((part) => (part.type === "text" ? part.text : ""))
+                      .join("")}
                   </div>
                 ) : (
                   <div key={message.id} className="msg-assistant">
@@ -196,14 +323,17 @@ export function ChatPanel({
                     </span>
                     <div style={{ minWidth: 0 }}>
                       {message.parts.map((part, index) => {
-                        if (part.type === "text") return <Markdown key={index}>{part.text}</Markdown>;
+                        if (part.type === "text")
+                          return <Markdown key={index}>{part.text}</Markdown>;
                         if (part.type === "dynamic-tool")
                           return (
                             <Step
                               key={part.toolCallId}
                               part={part}
                               agents={agents}
-                              onApprove={(id, approved) => addToolApprovalResponse({ id, approved })}
+                              onApprove={(id, approved) =>
+                                addToolApprovalResponse({ id, approved })
+                              }
                             />
                           );
                         return null;
@@ -213,25 +343,42 @@ export function ChatPanel({
                 ),
               )}
               {status === "submitted" && (
-                <p className="subtle" style={{ display: "flex", alignItems: "center", gap: 8, paddingLeft: 38 }}>
-                  <span className="dot-live" aria-hidden="true" /> Planning which agents to use…
+                <p
+                  className="subtle"
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    paddingLeft: 38,
+                  }}
+                >
+                  <span className="dot-live" aria-hidden="true" /> Planning
+                  which agents to use…
                 </p>
               )}
               {error && (
-                <p className="error-text" role="alert" style={{ paddingLeft: 38 }}>
+                <p
+                  className="error-text"
+                  role="alert"
+                  style={{ paddingLeft: 38 }}
+                >
                   {error.message.includes("{")
                     ? (() => {
                         try {
-                          return (JSON.parse(error.message) as { error?: string }).error ?? "The chat request failed. Send it again, or start a new chat.";
+                          return (
+                            (JSON.parse(error.message) as { error?: string })
+                              .error ??
+                            "The chat request failed. Send it again, or start a new chat."
+                          );
                         } catch {
                           return "The chat request failed. Send it again, or start a new chat.";
                         }
                       })()
                     : error.message}
-                  {needsKey && (
+                  {/credit/i.test(error.message) && (
                     <>
                       {" "}
-                      <a href="/settings">Add a model key</a>
+                      <a href="/billing">Buy credits</a>
                     </>
                   )}
                 </p>
@@ -273,7 +420,11 @@ export function ChatPanel({
             <div className="composer-bar">
               <span className="composer-meta">
                 {inputError ? (
-                  <span className="error-text" id="chat-input-error" style={{ margin: 0 }}>
+                  <span
+                    className="error-text"
+                    id="chat-input-error"
+                    style={{ margin: 0 }}
+                  >
                     {inputError}
                   </span>
                 ) : (
@@ -281,7 +432,11 @@ export function ChatPanel({
                 )}
               </span>
               {busy ? (
-                <button type="button" className="btn btn-secondary" onClick={() => stop()}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => stop()}
+                >
                   Stop
                 </button>
               ) : (
@@ -297,7 +452,9 @@ export function ChatPanel({
       <aside className="trace" aria-label="Run trace">
         <h2>Agents in this run</h2>
         {involved.length === 0 ? (
-          <p className="trace-empty">Agents appear here as the orchestrator calls them.</p>
+          <p className="trace-empty">
+            Agents appear here as the orchestrator calls them.
+          </p>
         ) : (
           <ul className="trace-list">
             {involved.map((id) => (
@@ -306,7 +463,12 @@ export function ChatPanel({
                 <span>
                   {agentName(agents, id)}
                   <span className="mono">
-                    {calls.filter((call) => splitName(call.toolName).agentId === id).length} calls
+                    {
+                      calls.filter(
+                        (call) => splitName(call.toolName).agentId === id,
+                      ).length
+                    }{" "}
+                    calls
                   </span>
                 </span>
               </li>
@@ -323,7 +485,11 @@ export function ChatPanel({
               const state = stateOf(call);
               return (
                 <li key={call.toolCallId} className="trace-item">
-                  <AgentAvatar id={agentId} name={agentName(agents, agentId)} size="sm" />
+                  <AgentAvatar
+                    id={agentId}
+                    name={agentName(agents, agentId)}
+                    size="sm"
+                  />
                   <span>
                     <span className="mono" style={{ color: "var(--ink)" }}>
                       {tool}

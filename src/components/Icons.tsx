@@ -16,3 +16,4 @@ export const ServerIcon = () => (<svg {...base}><rect x="4" y="4" width="16" hei
 export const BotIcon = () => (<svg {...base}><rect x="5" y="8" width="14" height="11" rx="3" /><path d="M12 4v4M9.5 13h.01M14.5 13h.01M9.5 16h5" /></svg>);
 export const FileIcon = () => (<svg {...base}><path d="M14 3.5H7a1.5 1.5 0 0 0-1.5 1.5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8z" /><path d="M14 3.5V8h4.5M9 12.5h6M9 15.5h4" /></svg>);
 export const PackageIcon = () => (<svg {...base}><path d="m12 3.5 8 4.25v8.5L12 20.5l-8-4.25v-8.5z" /><path d="m4 7.75 8 4.25 8-4.25M12 12v8.5" /></svg>);
+export const WalletIcon = () => (<svg {...base}><rect x="3.5" y="6" width="17" height="13" rx="2.5" /><path d="M3.5 10h17M15.5 14.5h2" /></svg>);
